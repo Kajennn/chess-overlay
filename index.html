@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101820">
+<title>Chess Overlay — Estudo</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b2833;--muted:#a9bac8;--accent:#70d6a5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fa;font:16px system-ui,Arial,sans-serif}
+main{max-width:900px;margin:auto;padding:18px;display:grid;gap:16px}
+header h1{margin:0;font-size:1.55rem}header p{margin:5px 0;color:var(--muted)}
+.panel{background:var(--panel);border:1px solid #314452;border-radius:14px;padding:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,.8fr);gap:16px}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1;border:3px solid #526575;border-radius:5px;overflow:hidden}
+.square{display:grid;place-items:center;position:relative;border:0;padding:0;font-size:clamp(24px,7vw,54px);line-height:1;cursor:pointer}
+.light{background:#f0d9b5;color:#fff}.dark{background:#b58863;color:#171717}
+.square.selected{outline:4px solid #70d6a5;outline-offset:-4px}
+.square small{position:absolute;left:3px;top:2px;font-size:10px;color:#333;opacity:.8}
+.controls{display:grid;gap:10px}label{display:block;color:var(--muted);font-size:.9rem;margin-bottom:5px}
+select,input,textarea,button{font:inherit;border-radius:9px;border:1px solid #526575;background:#111c25;color:#f4f7fa;padding:10px;width:100%}
+textarea{min-height:92px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+button{cursor:pointer;background:#263b49}button.primary{background:#24694b;border-color:#32865f;font-weight:650}
+button:active{transform:translateY(1px)}.row{display:flex;gap:8px}.row>*{flex:1}
+.note{color:var(--muted);font-size:.88rem;line-height:1.45}.status{color:var(--accent);min-height:1.4em;font-size:.9rem}
+.pieces{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.pieces button{font-size:25px;padding:7px}
+footer{color:var(--muted);font-size:.8rem}
+@media(max-width:680px){.layout{grid-template-columns:1fr}main{padding:12px}.pieces{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>♟ Chess Overlay</h1><p>Editor de posições para estudo — versão 0.1</p></header>
+<section class="panel">
+<strong>Monte uma posição</strong>
+<p class="note">Escolha uma peça e toque numa casa para colocá-la. Escolha “Apagar” para limpar uma casa. O tabuleiro começa na posição inicial.</p>
+</section>
+<div class="layout">
+<section class="panel">
+<div id="board" aria-label="Tabuleiro de xadrez"></div>
+<p class="note">Peças brancas ficam na parte inferior. Coordenadas aparecem nas bordas.</p>
+</section>
+<section class="panel controls">
+<div><label for="piece">Peça selecionada</label><select id="piece">
+<option value="P">Peão branco</option><option value="N">Cavalo branco</option><option value="B">Bispo branco</option><option value="R">Torre branca</option><option value="Q">Dama branca</option><option value="K">Rei branco</option>
+<option value="p">Peão preto</option><option value="n">Cavalo preto</option><option value="b">Bispo preto</option><option value="r">Torre preta</option><option value="q">Dama preta</option><option value="k">Rei preto</option><option value="">Apagar casa</option>
+</select></div>
+<div class="row"><button id="turnWhite">Brancas jogam</button><button id="turnBlack">Pretas jogam</button></div>
+<div><label for="fen">FEN da posição</label><textarea id="fen" spellcheck="false"></textarea></div>
+<div class="row"><button id="copy">Copiar FEN</button><button id="load">Carregar FEN</button></div>
+<div class="row"><button id="reset">Posição inicial</button><button id="clear">Limpar tabuleiro</button></div>
+<div class="status" id="status" role="status"></div>
+<p class="note"><strong>Próxima etapa:</strong> adicionar reconhecimento assistido de capturas de tela e análise de posições de treino. Esta versão não lê automaticamente o Chess.com nem recomenda jogadas durante partidas competitivas.</p>
+</section>
+</div>
+<footer>Funciona localmente no navegador. As posições editadas não são enviadas a um servidor.</footer>
+</main>
+<script>
+const glyph={K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟︎"};
+const initial="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+let board=Array(64).fill(""),turn="w",selected=null;
+const el=id=>document.getElementById(id);
+function render(){
+ const root=el("board");root.innerHTML="";
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  const i=r*8+c,s=document.createElement("button");
+  s.className="square "+((r+c)%2?"dark":"light")+(selected===i?" selected":"");
+  s.type="button";s.textContent=glyph[board[i]]||"";
+  if(c===0){const n=document.createElement("small");n.textContent=8-r;s.append(n)}
+  if(r===7){const n=document.createElement("small");n.style.left="auto";n.style.right="3px";n.textContent="abcdefgh"[c];s.append(n)}
+  s.addEventListener("click",()=>{board[i]=el("piece").value;selected=i;render();syncFen()});
+  root.append(s);
+ }
+}
+function toFen(){
+ let rows=[];
+ for(let r=0;r<8;r++){let row="",empty=0;for(let c=0;c<8;c++){let p=board[r*8+c];if(!p)empty++;else{if(empty)row+=empty;empty=0;row+=p}}if(empty)row+=empty;rows.push(row)}
+ return rows.join("/")+" "+turn+" - - 0 1";
+}
+function syncFen(){el("fen").value=toFen()}
+function loadFen(){
+ try{
+  const parts=el("fen").value.trim().split(/\s+/),rows=parts[0].split("/");
+  if(rows.length!==8)throw Error();
+  const next=[];
+  for(const row of rows){let count=0;for(const ch of row){if(/[1-8]/.test(ch)){let n=+ch;count+=n;for(let j=0;j<n;j++)next.push("")}else if(/[prnbqkPRNBQK]/.test(ch)){count++;next.push(ch)}else throw Error()}if(count!==8)throw Error()}
+  if(next.length!==64)throw Error();
+  board=next;turn=parts[1]==="b"?"b":"w";selected=null;render();el("status").textContent="Posição carregada.";
+ }catch(e){el("status").textContent="FEN inválida. Confira as 8 fileiras e as peças."}
+}
+function setup(){board=initial.split("/").flatMap(row=>{let a=[];for(const ch of row){if(/[1-8]/.test(ch))for(let i=0;i<+ch;i++)a.push("");else a.push(ch)}return a});turn="w";selected=null;render();syncFen();el("status").textContent="Posição inicial restaurada."}
+el("turnWhite").onclick=()=>{turn="w";syncFen();el("status").textContent="Vez das brancas."};
+el("turnBlack").onclick=()=>{turn="b";syncFen();el("status").textContent="Vez das pretas."};
+el("load").onclick=loadFen;
+el("reset").onclick=setup;
+el("clear").onclick=()=>{board=Array(64).fill("");selected=null;render();syncFen();el("status").textContent="Tabuleiro limpo."};
+el("copy").onclick=async()=>{try{await navigator.clipboard.writeText(toFen());el("status").textContent="FEN copiada."}catch(e){el("fen").select();el("status").textContent="Selecione e copie a FEN."}};
+setup();
+</script>
+</body></html>
